@@ -4,11 +4,12 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { exec, execFile } = require('node:child_process');
+const { exec, execFile, spawn } = require('node:child_process');
 const { DATA_DIR, loadConfig, saveConfig } = require('./config');
 const store = require('./store');
 const { createClipboard } = require('./clipboard');
 const { createNotifications } = require('./notifications');
+const { createFiles } = require('./files');
 const { createSync } = require('./sync');
 
 const PORT = Number(process.env.PORT) || 4321;
@@ -21,7 +22,8 @@ const MB = 1024 * 1024;
 const config = loadConfig();
 const clipboard = createClipboard(config, () => sync.changed());
 const notifications = createNotifications(config);
-const sync = createSync(config, clipboard, notifications);
+const files = createFiles((file) => notifications.show({ app: 'Self Chat', title: 'File received', text: file.name }));
+const sync = createSync(config, clipboard, notifications, files);
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -103,6 +105,7 @@ async function handle(req, res) {
       clipWaiting: clipboard.isWaiting(),
       notifyOn: notifications.isOn(),
       notifyProblem: notifications.problem(),
+      files: files.list(),
     });
   }
 
@@ -153,6 +156,30 @@ async function handle(req, res) {
 
   if (route === 'POST /api/find' && config.role === 'laptop') {
     return send(res, 200, { found: await sync.find() });
+  }
+
+  if (route === 'POST /api/files' && config.role === 'laptop') {
+    await files.add(req, url.searchParams.get('name') || 'file');
+    sync.changed();
+    return send(res, 201, {});
+  }
+
+  if (route === 'POST /api/files/clear') {
+    files.clear();
+    return send(res, 200, {});
+  }
+
+  const fileAction = url.pathname.match(/^\/api\/files\/([0-9a-f-]{36})\/(open|cancel)$/);
+  if (fileAction && req.method === 'POST') {
+    const [, id, action] = fileAction;
+    if (action === 'cancel') files.cancel(id);
+    else {
+      const file = files.pathOf(id);
+      if (!file || !fs.existsSync(file)) throw new HttpError(404, 'That file was moved or deleted');
+      // Show it in its folder. Opening it is left to you.
+      spawn('explorer.exe', [`/select,"${file}"`], { windowsVerbatimArguments: true, stdio: 'ignore' }).on('error', () => {});
+    }
+    return send(res, 200, {});
   }
 
   if (route === 'POST /api/pair' && config.role === 'laptop') {

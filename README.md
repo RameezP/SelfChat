@@ -9,6 +9,7 @@ There is no cloud and no account. The two devices talk directly over the phone's
 - **Notes:** text and images, with `#tags`, search, pin, edit, and delete with undo
 - **Works offline:** each device keeps a full copy and syncs when they connect
 - **Shared clipboard:** copied text moves between the devices
+- **File sharing:** send files of any type both ways. They arrive in `Downloads/Self Chat`, and interrupted transfers carry on where they stopped
 - **Phone notifications:** new notifications pop up on the laptop, even while the phone is locked
 - **Encrypted sync:** AES-256-GCM, using a key that only your two devices have
 - **Daily backups:** note text is backed up for 30 days
@@ -25,6 +26,7 @@ Each app runs a small server and shows the same page, `index.html`, from `http:/
 
 - **Finding the phone:** on hotspot or USB tethering, the phone is the laptop's internet gateway, so its address comes from the Windows routing table. On other networks, the laptop uses the last known address or the **Find phone** button.
 - **Syncing:** the laptop contacts the phone every 2 seconds, and straight away after a change. Each device numbers its changes, so only new ones are sent.
+- **Files:** sent in encrypted 4 MB pieces, separately from notes, so a big file doesn't hold up syncing.
 - **Conflicts:** if the same note was edited on both devices, the latest edit wins.
 
 ## Requirements
@@ -62,10 +64,16 @@ The app is signed with your own computer's debug key. Keep building on the same 
 | Laptop | Open **Self Chat** from the desktop | Quit from the tray, download the new version, run `install.cmd` |
 | Phone | Open **Self Chat** | Install the new `SelfChat.apk` over the old one |
 
+### Sending files
+
+- **From the laptop:** press **File**, or drop files onto the window. Dropped pictures are added to a note instead.
+- **From the phone:** press **File**, or choose **Self Chat** in any app's Share menu. Shared links and text are saved as notes.
+
 ## Limits
 
 - **Clipboard from phone to laptop:** Android only lets the app on screen read copied text. Select text and choose **Send to laptop** from the menu, or open Self Chat after copying. Laptop to phone is automatic.
 - **Clipboard sharing is text only.** Images can be saved as notes instead.
+- **Files need free space:** a copy is kept on the sending device until the other one has the file.
 - **Notifications are view only,** and the phone must be switched on.
 - **Repeated alerts:** an alert where only a number changed doesn't pop up again, which keeps downloads and timers quiet.
 
@@ -90,6 +98,7 @@ The app is signed with your own computer's debug key. Keep building on the same 
 | `sync.js` | Sync between the devices |
 | `network.js` | Finds the phone |
 | `config.js` | Settings and encryption |
+| `files.js` | File transfers |
 | `clipboard.js`, `clipboard.ps1` | Shared clipboard |
 | `notifications.js`, `notify.ps1` | Phone notifications and Windows pop-ups |
 | `setup-phone.js`, `receive.js` | Older phone version that runs in Termux |

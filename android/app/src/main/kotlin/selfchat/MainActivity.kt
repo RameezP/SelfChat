@@ -23,6 +23,7 @@ import android.widget.Toast
 /** Shows the same page as the laptop, served by this app itself. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private companion object { const val SEND_FILES = 2 }
     private var picked: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -97,12 +98,16 @@ class MainActivity : Activity() {
     @Deprecated("Simple and enough here")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         val many = data?.clipData
-        val files = when {
+        val uris = when {
             result != RESULT_OK -> null
             many != null -> Array(many.itemCount) { many.getItemAt(it).uri }
             else -> data?.data?.let { arrayOf(it) }
         }
-        picked?.onReceiveValue(files)
+        if (request == SEND_FILES) {
+            if (uris?.all(Files::send) == false) Toast.makeText(this, "Some files could not be read", Toast.LENGTH_LONG).show()
+            return
+        }
+        picked?.onReceiveValue(uris)
         picked = null
     }
 
@@ -120,6 +125,11 @@ class MainActivity : Activity() {
     private inner class Bridge {
         @JavascriptInterface fun copy(text: String) = Core.putOnClipboard(text)
         @JavascriptInterface fun readClipboard() = Core.readClipboard()
+        @JavascriptInterface fun pickFiles() = runOnUiThread {
+            val pick = Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            startActivityForResult(pick, SEND_FILES)
+        }
 
         @SuppressLint("BatteryLife")
         @JavascriptInterface fun allow(what: String) = runOnUiThread {
@@ -144,6 +154,28 @@ class SendTextActivity : Activity() {
             !Core.sendClip(text, true) -> "That text can't be sent"
             Core.connected -> "Sent to laptop"
             else -> "Laptop not connected. Sends if it connects within 2 minutes"
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        finish()
+    }
+}
+
+/** "Self Chat" in Android's Share menu: files go to the laptop, links and text become a note. */
+class ShareActivity : Activity() {
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        if (!SyncService.running) SyncService.start(this)
+        @Suppress("DEPRECATION")
+        val files = if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+        } else listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim() ?: ""
+        val sent = files.count(Files::send)
+        val message = when {
+            files.isNotEmpty() && sent < files.size -> "Some files could not be read"
+            files.isNotEmpty() -> if (Core.connected) "Sending to laptop" else "Sends when your laptop connects"
+            text.isNotEmpty() -> { Core.addNote(text, listOf()); "Saved as a note" }
+            else -> "Nothing to share"
         }
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         finish()

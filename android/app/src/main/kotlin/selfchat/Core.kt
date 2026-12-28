@@ -31,6 +31,7 @@ object Core {
     fun init(app: Context) {
         context = app
         store = Store(app.filesDir)
+        Files.init(app)
         key = settings.getString("key", null)?.let(Crypto::fromBase64)
         if (key == null) startPairing()
     }
@@ -71,6 +72,22 @@ object Core {
         return Crypto.seal(key, "reply", reply.put("nonce", request.getString("nonce")))
     }
 
+    /** One piece of a file. Returns null if the file is gone. */
+    fun answerFile(body: ByteArray): ByteArray? {
+        val key = checkNotNull(key) { "Not paired" }
+        val head = java.nio.ByteBuffer.wrap(body).int
+        require(head in 1..body.size - 4)
+        val request = Crypto.unseal(key, "file", body.copyOfRange(4, 4 + head))
+        lastContact = System.currentTimeMillis()
+        val id = request.getString("id")
+        val offset = request.getLong("offset")
+        if (request.getString("type") == "get") {
+            return Files.read(id, offset)?.let { Crypto.sealBytes(key, "down:$id:$offset", it) }
+        }
+        val data = Crypto.unsealBytes(key, "up:$id:$offset", body.copyOfRange(4 + head, body.size))
+        return if (Files.write(id, offset, data)) ByteArray(0) else null
+    }
+
     @Synchronized private fun respond(request: JSONObject): JSONObject {
         lastContact = System.currentTimeMillis()
         when (request.optString("type")) {
@@ -80,6 +97,11 @@ object Core {
                 store.writeImage(request.getString("name"), Crypto.fromBase64(request.getString("data")))
                 return JSONObject()
             }
+        }
+        when (request.optString("type")) {
+            "fileStart" -> return Files.start(request.getString("id"), request.getString("name"), request.getLong("size"))
+            "fileDone" -> { Files.delivered(request.getString("id")); return JSONObject() }
+            "fileCancel" -> { Files.cancel(request.getString("id")); return JSONObject() }
         }
         store.merge(request.optJSONArray("notes"))
         if (waiting?.id == request.optString("clipGot")) waiting = null
@@ -91,6 +113,7 @@ object Core {
             .put("notes", store.changedSince(since))
             .put("missing", JSONArray(store.missingImages()))
             .put("clip", outgoingClip() ?: JSONObject.NULL)
+            .put("files", Files.offers())
         return addNotifications(request, reply)
     }
 
@@ -195,6 +218,7 @@ object Core {
             .put("clipOn", clipOn).put("clip", clip ?: JSONObject.NULL).put("clipWaiting", waiting != null)
             .put("pairCode", pairing?.first ?: JSONObject.NULL)
             .put("todo", todo ?: JSONObject.NULL)
+            .put("files", Files.list())
     }
 
     @Synchronized fun addNote(text: String, images: List<String>) = store.add(text, images)

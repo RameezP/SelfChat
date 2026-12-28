@@ -20,20 +20,24 @@ object Crypto {
     private const val TAG = 16
     private val random = SecureRandom()
 
-    fun seal(key: ByteArray, label: String, value: JSONObject): ByteArray {
+    fun seal(key: ByteArray, label: String, value: JSONObject) = sealBytes(key, label, value.toString().toByteArray())
+
+    fun unseal(key: ByteArray, label: String, data: ByteArray) = JSONObject(String(unsealBytes(key, label, data)))
+
+    fun sealBytes(key: ByteArray, label: String, data: ByteArray): ByteArray {
         val iv = ByteArray(IV).also(random::nextBytes)
-        val out = cipher(Cipher.ENCRYPT_MODE, key, iv, label).doFinal(value.toString().toByteArray())
+        val out = cipher(Cipher.ENCRYPT_MODE, key, iv, label).doFinal(data)
         // Java puts the tag last, Node puts it first.
         val split = out.size - TAG
         return iv + out.copyOfRange(split, out.size) + out.copyOfRange(0, split)
     }
 
-    fun unseal(key: ByteArray, label: String, data: ByteArray): JSONObject {
-        require(data.size > IV + TAG) { "Message too short" }
+    fun unsealBytes(key: ByteArray, label: String, data: ByteArray): ByteArray {
+        require(data.size >= IV + TAG) { "Message too short" }
         val iv = data.copyOfRange(0, IV)
         val tag = data.copyOfRange(IV, IV + TAG)
         val body = data.copyOfRange(IV + TAG, data.size)
-        return JSONObject(String(cipher(Cipher.DECRYPT_MODE, key, iv, label).doFinal(body + tag)))
+        return cipher(Cipher.DECRYPT_MODE, key, iv, label).doFinal(body + tag)
     }
 
     private fun cipher(mode: Int, key: ByteArray, iv: ByteArray, label: String) =

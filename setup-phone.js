@@ -7,7 +7,7 @@ const { likelyPhones } = require('./network');
 
 const FILES = [
   'config.js', 'store.js', 'network.js', 'sync.js',
-  'clipboard.js', 'notifications.js', 'server.js', 'receive.js', 'index.html',
+  'clipboard.js', 'notifications.js', 'files.js', 'server.js', 'receive.js', 'index.html',
 ];
 
 // This function runs on the phone, not here.

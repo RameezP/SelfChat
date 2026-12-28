@@ -2,14 +2,14 @@
 // because it can find the phone and Windows Firewall blocks the other direction.
 const crypto = require('node:crypto');
 const { randomUUID } = crypto;
-const { saveConfig, seal, unseal } = require('./config');
+const { saveConfig, seal, unseal, sealBytes, unsealBytes } = require('./config');
 const store = require('./store');
 const network = require('./network');
 
 const PEER_PORT = Number(process.env.PEER_PORT) || 4321;
 const EVERY = 2000;
 
-function createSync(config, clipboard, notifications) {
+function createSync(config, clipboard, notifications, files) {
   let lastContact = 0;
   let busy = false;
   let again = false;
@@ -63,6 +63,35 @@ function createSync(config, clipboard, notifications) {
     return reply;
   }
 
+  // File pieces travel as raw encrypted bytes. The label names the file and
+  // position, so a piece can't be passed off as another one.
+  async function sendPiece(address, header, data) {
+    const head = seal(config.key, 'file', header);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(head.length);
+    const res = await fetch(`http://${address}:${PEER_PORT}/file`, {
+      method: 'POST',
+      body: Buffer.concat([length, head, ...(data ? [data] : [])]),
+      signal: AbortSignal.timeout(30000),
+      redirect: 'error',
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Phone answered ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  const fileLink = (address) => ({
+    ask: (message) => ask(address, message, 15000),
+    async getChunk(id, offset) {
+      const data = await sendPiece(address, { type: 'get', id, offset });
+      return data && unsealBytes(config.key, `down:${id}:${offset}`, data);
+    },
+    async putChunk(id, offset, data) {
+      const sealed = sealBytes(config.key, `up:${id}:${offset}`, data);
+      if (!await sendPiece(address, { type: 'put', id, offset }, sealed)) throw new Error('Phone forgot the file');
+    },
+  });
+
   async function syncWith(address, timeout) {
     const { rev, peer } = store.get();
     const clip = clipboard.outgoing();
@@ -87,6 +116,7 @@ function createSync(config, clipboard, notifications) {
       saveConfig(config);
     }
     if (!known) again = true;
+    files.move(fileLink(address), reply.files); // on its own, so notes keep syncing
 
     for (const name of store.missingImages()) {
       const { data } = await ask(address, { type: 'getImage', name }, 60000);

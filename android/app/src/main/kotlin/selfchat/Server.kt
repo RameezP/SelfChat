@@ -81,7 +81,7 @@ class Server(private val context: Context) {
             headers[text.substringBefore(':').trim().lowercase()] = text.substringAfter(':').trim()
         }
         val path = first[1].substringBefore('?')
-        val limit = when (path) { "/sync" -> 40 * MB; "/api/images" -> 25 * MB; "/pair" -> 10_000; else -> 2 * MB }
+        val limit = when (path) { "/sync" -> 40 * MB; "/file" -> 5 * MB; "/api/images" -> 25 * MB; "/pair" -> 10_000; else -> 2 * MB }
         val length = headers["content-length"]?.toIntOrNull() ?: 0
         if (length > limit || length < 0) throw HttpError(413, "That is too large")
         val body = ByteArray(length)
@@ -124,6 +124,11 @@ class Server(private val context: Context) {
                 SyncService.keepAwake()
                 return Response(200, "application/octet-stream", reply)
             }
+            "POST /file" -> {
+                val reply = try { Core.answerFile(r.body) } catch (e: Exception) { throw HttpError(403, "Forbidden") }
+                SyncService.keepAwake()
+                return Response(200, "application/octet-stream", reply ?: throw HttpError(404, "File is gone"))
+            }
             "GET /pair" -> return json(Core.pairingHello() ?: throw HttpError(404, "Not pairing"))
             "POST /pair" -> {
                 if (Core.finishPairing(r.json())) return json(JSONObject())
@@ -160,6 +165,7 @@ class Server(private val context: Context) {
                 if (input.has("clipOn")) Core.clipOn = input.getBoolean("clipOn")
                 return json(JSONObject())
             }
+            "POST /api/files/clear" -> { Files.clear(); return json(JSONObject()) }
             "POST /api/pair" -> { Core.startPairing(); return json(JSONObject()) }
         }
         if (r.method == "PATCH" && r.path.startsWith("/api/notes/")) {
@@ -172,6 +178,12 @@ class Server(private val context: Context) {
                 )
             } ?: throw HttpError(404, "Note not found")
             return json(note.toJson())
+        }
+        if (r.method == "POST" && r.path.startsWith("/api/files/")) {
+            val (id, action) = r.path.removePrefix("/api/files/").split("/").takeIf { it.size == 2 } ?: throw HttpError(404, "Not found")
+            if (action == "cancel") Files.cancel(id)
+            else if (!Files.open(id)) throw HttpError(404, "No app on this phone can open that file")
+            return json(JSONObject())
         }
         if (r.method == "GET" && r.path.startsWith("/images/")) {
             val name = r.path.substringAfterLast('/')

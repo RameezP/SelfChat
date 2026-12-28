@@ -33,22 +33,24 @@ function saveConfig(config) {
 
 // AES-256-GCM: without the key, a message can't be read or changed.
 // `label` ties a message to its purpose, so one can't be reused as another.
-function seal(key, label, value) {
+function sealBytes(key, label, data) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(key, 'hex'), iv);
   cipher.setAAD(Buffer.from(label));
-  const body = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+  const body = Buffer.concat([cipher.update(data), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), body]);
 }
 
-function unseal(key, label, data) {
+function unsealBytes(key, label, data) {
   if (data.length < 28) throw new Error('Message too short');
   const decipher = crypto.createDecipheriv(
     'aes-256-gcm', Buffer.from(key, 'hex'), data.subarray(0, 12), { authTagLength: 16 });
   decipher.setAAD(Buffer.from(label));
   decipher.setAuthTag(data.subarray(12, 28));
-  const body = Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]);
-  return JSON.parse(body.toString('utf8'));
+  return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]);
 }
 
-module.exports = { DATA_DIR, writeJson, loadConfig, saveConfig, seal, unseal };
+const seal = (key, label, value) => sealBytes(key, label, Buffer.from(JSON.stringify(value)));
+const unseal = (key, label, data) => JSON.parse(unsealBytes(key, label, data).toString('utf8'));
+
+module.exports = { DATA_DIR, writeJson, loadConfig, saveConfig, seal, unseal, sealBytes, unsealBytes };

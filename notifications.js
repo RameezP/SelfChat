@@ -121,7 +121,7 @@ function createNotifications(config) {
   }
 
   return {
-    answer, request, receive, start, isOn,
+    answer, request, receive, start, show, isOn,
     setOn: (on) => { config.notifyOn = on; },
     problem: () => problem,
   };
