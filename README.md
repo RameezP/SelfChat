@@ -17,11 +17,11 @@ There is no cloud and no account. The two devices talk directly over the phone's
 ## How it works
 
 ```text
-Phone (Termux)                               Laptop (Windows)
+Phone (Android app)                          Laptop (Windows app)
 Self Chat + full copy  <-- encrypted sync --  Self Chat + full copy
 ```
 
-The same program runs on both devices, and each one opens its own page at `http://localhost:4321`.
+Each app runs a small server and shows the same page, `index.html`, from `http://localhost:4321` on its own device. The laptop side is Node.js and the phone side is Kotlin.
 
 - **Finding the phone:** on hotspot or USB tethering, the phone is the laptop's internet gateway, so its address comes from the Windows routing table. On other networks, the laptop uses the last known address or the **Find phone** button.
 - **Syncing:** the laptop contacts the phone every 2 seconds, and straight away after a change. Each device numbers its changes, so only new ones are sent.
@@ -30,53 +30,41 @@ The same program runs on both devices, and each one opens its own page at `http:
 ## Requirements
 
 - Windows laptop with [Node.js](https://nodejs.org) (developed on version 24)
-- Android phone with [Termux](https://f-droid.org/packages/com.termux/) and [Termux:API](https://f-droid.org/packages/com.termux.api/), both from F-Droid
+- Android 11 or newer
 
 ## Setup
 
 ### 1. Laptop
 
-Download this repository and open `start.cmd`. The page opens in your browser.
+Download this repository and run `install.cmd`. It builds `Self Chat.exe` with the compiler that comes with Windows and adds a desktop shortcut.
+
+Open **Self Chat** from the desktop. Closing the window leaves it running in the system tray, so sync, clipboard and notifications keep working. To stop it, right-click the tray icon and choose **Quit**.
+
+If something goes wrong, quit the app and run `start.cmd` to see any errors.
 
 ### 2. Phone
 
-Connect the laptop through the phone's hotspot or USB tethering. In Termux, install what the app needs:
+1. Build `SelfChat.apk` (see below), copy it to the phone and open it to install. Android will ask you to allow installing from that app.
+2. Connect the laptop to the phone's hotspot or USB tethering. The same Wi-Fi network works too.
+3. Open Self Chat on both. On the laptop, press **Pair phone** and enter the 6-digit code shown on the phone.
+4. On the phone, allow the two permissions the app asks for: running in the background, and notification access. If notification access is greyed out, open the app's **App info**, tap the three dots and choose **Allow restricted settings**.
 
-```bash
-pkg install nodejs termux-api
-```
+### Building the Android app
 
-Then run the installer, which shows a 6-digit code:
+You need JDK 21, Gradle and the Android SDK (platform 36, build tools 36.0.0). `android/build.cmd` expects them in `jdk`, `gradle` and `sdk` inside `D:\AndroidTools`, or in the folder set in `ANDROID_TOOLS`. It creates `SelfChat.apk`.
 
-```bash
-node -e 'const h=require("http"),c=""+require("crypto").randomInt(1e5,1e6);h.createServer(async(q,r)=>{if(!/^\/\d{6}$/.test(q.url))return r.end();if(q.url!="/"+c)process.exit(1);let b="";q.setEncoding("utf8");for await(const d of q)b+=d;r.end("ok");eval(b)}).listen(4321,()=>console.log("Code:",c))'
-```
-
-On the laptop, in this folder, send the app to the phone with that code:
-
-```powershell
-node setup-phone.js 123456
-```
-
-If both devices are on the same Wi-Fi instead, add the phone's IP address after the code.
-
-### 3. Phone settings
-
-1. Type `selfchat` in Termux to start the app.
-2. Allow clipboard access when the browser asks.
-3. In Android settings, give **Termux:API** notification access.
-4. Turn off battery optimisation for Termux, so Android doesn't stop it.
+The app is signed with your own computer's debug key. Keep building on the same computer, because Android only installs updates signed with the same key.
 
 ## Daily use
 
 | Device | Start | Update |
 |---|---|---|
-| Laptop | Open `start.cmd` | Download the new version and restart |
-| Phone | `selfchat` | Stop the app, run `selfchat-update`, then use the code with `setup-phone.js` |
+| Laptop | Open **Self Chat** from the desktop | Quit from the tray, download the new version, run `install.cmd` |
+| Phone | Open **Self Chat** | Install the new `SelfChat.apk` over the old one |
 
 ## Limits
 
-- **Clipboard from phone to laptop:** Android only lets the app in use read copied text. Open the Self Chat page or tap **Send my copied text**. Laptop to phone is automatic.
+- **Clipboard from phone to laptop:** Android only lets the app on screen read copied text. Select text and choose **Send to laptop** from the menu, or open Self Chat after copying. Laptop to phone is automatic.
 - **Clipboard sharing is text only.** Images can be saved as notes instead.
 - **Notifications are view only,** and the phone must be switched on.
 - **Repeated alerts:** an alert where only a number changed doesn't pop up again, which keeps downloads and timers quiet.
@@ -86,13 +74,16 @@ If both devices are on the same Wi-Fi instead, add the phone's IP address after 
 - Notes, images and the encryption key are stored in `data/`, which git ignores. **Never share or upload that folder.** Its contents are not encrypted on disk.
 - Copied text and notifications are kept in memory by Self Chat and never written to its files. Windows keeps notifications in its own notification centre.
 - The page answers only to the device it runs on. Other devices can reach only the encrypted sync address on the phone.
-- The one-time phone setup sends the key without encryption, so do it on your own hotspot or USB connection.
+- Pairing encrypts the key, but it can't stop an attacker who actively intercepts your network, so pair on your own hotspot or USB connection.
+- On the phone, other apps can't open the page or read the notes through localhost.
 - To show its name on pop-ups, the app adds one entry to the current user's Windows registry: `HKCU\Software\Classes\AppUserModelId\SelfChat.Notifications`.
 
 ## Project files
 
 | File | Purpose |
 |---|---|
+| `windows/` | Windows app, icon and build script |
+| `android/` | Android app |
 | `server.js` | Web server and API |
 | `index.html` | The page |
 | `store.js` | Notes, images, merging and backups |
@@ -101,4 +92,4 @@ If both devices are on the same Wi-Fi instead, add the phone's IP address after 
 | `config.js` | Settings and encryption |
 | `clipboard.js`, `clipboard.ps1` | Shared clipboard |
 | `notifications.js`, `notify.ps1` | Phone notifications and Windows pop-ups |
-| `setup-phone.js`, `receive.js` | Install and update the phone |
+| `setup-phone.js`, `receive.js` | Older phone version that runs in Termux |

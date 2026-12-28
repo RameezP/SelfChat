@@ -155,6 +155,12 @@ async function handle(req, res) {
     return send(res, 200, { found: await sync.find() });
   }
 
+  if (route === 'POST /api/pair' && config.role === 'laptop') {
+    const { code } = await readJson(req);
+    if (!/^\d{6}$/.test(code)) throw new HttpError(400, 'Enter the 6 digits shown on your phone');
+    return send(res, 200, { result: await sync.pair(code) });
+  }
+
   const image = url.pathname.replace('/images/', '');
   if (req.method === 'GET' && store.IMAGE_NAME.test(image)) {
     const data = store.readImage(image);
@@ -184,8 +190,13 @@ function openPage() {
   else execFile('termux-open-url', [HOME], () => {});
 }
 
+// Started by the Windows app: stop when it quits, even if it crashes.
+const inApp = process.argv.includes('--app');
+if (inApp) process.stdin.on('end', () => process.exit(0)).resume();
+
 server.on('error', (err) => {
   if (err.code !== 'EADDRINUSE') throw err;
+  if (inApp) process.exit(3); // tells the app that a server is already running
   console.log('Self Chat is probably already running, so I am just opening it.');
   openPage();
   setTimeout(() => process.exit(0), 1500);

@@ -1,2 +1,12 @@
 # Private notes, screenshots and the encryption key
 data/
+
+# Built by install.cmd
+*.exe
+
+# Android build files
+*.apk
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties

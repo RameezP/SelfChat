@@ -1,6 +1,7 @@
 // Keeps the two devices the same. The laptop always starts the conversation,
 // because it can find the phone and Windows Firewall blocks the other direction.
-const { randomUUID } = require('node:crypto');
+const crypto = require('node:crypto');
+const { randomUUID } = crypto;
 const { saveConfig, seal, unseal } = require('./config');
 const store = require('./store');
 const network = require('./network');
@@ -141,10 +142,50 @@ function createSync(config, clipboard, notifications) {
     return Boolean(address);
   }
 
+  // Give a new phone our key. Both sides make a one-time key pair, so someone
+  // listening can't read it, and the code shows it is the right phone.
+  async function pairWith(address, code) {
+    const url = `http://${address}:${PEER_PORT}/pair`;
+    const hello = await fetch(url, { signal: AbortSignal.timeout(4000), redirect: 'error' });
+    if (!hello.ok) throw new Error('Not in pairing mode');
+    const theirs = crypto.createPublicKey({
+      key: Buffer.from((await hello.json()).publicKey, 'base64'), format: 'der', type: 'spki',
+    });
+    const mine = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const secret = crypto.diffieHellman({ privateKey: mine.privateKey, publicKey: theirs });
+    const once = crypto.createHash('sha256').update(secret).update(code).digest('hex');
+    const res = await fetch(url, {
+      method: 'POST',
+      body: JSON.stringify({
+        publicKey: mine.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+        sealed: seal(once, 'pair', { key: config.key }).toString('base64'),
+      }),
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error',
+    });
+    return res.ok;
+  }
+
+  // Returns 'paired', 'wrong-code' or 'not-found'.
+  async function pair(code) {
+    const groups = [await network.likelyPhones(config.peer), await network.wholeNetwork()];
+    for (const addresses of groups) {
+      const tries = addresses.map(async (address) => ({ address, ok: await pairWith(address, code) }));
+      const result = await Promise.any(tries).catch(() => null);
+      if (!result) continue;
+      if (!result.ok) return 'wrong-code';
+      config.peer = result.address;
+      saveConfig(config);
+      changed();
+      return 'paired';
+    }
+    return 'not-found';
+  }
+
   const isConnected = () => Date.now() - lastContact < 8000;
   const changed = () => { if (config.role === 'laptop') round(); };
 
-  return { answer, find, isConnected, changed };
+  return { answer, find, pair, isConnected, changed };
 }
 
 module.exports = { createSync };

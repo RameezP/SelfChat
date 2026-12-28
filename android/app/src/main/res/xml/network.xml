@@ -1,0 +1,6 @@
+<!-- The page is served by this app itself, so plain http is allowed for localhost only -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
