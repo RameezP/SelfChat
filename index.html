@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Self Chat</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M4 5h24v17H14l-7 6v-6H4z' fill='%23187a5b'/></svg>">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#eef1ef, #111614);
+    --panel: light-dark(#ffffff, #1a211e);
+    --note: light-dark(#ffffff, #202925);
+    --line: light-dark(#d5dcd8, #303b36);
+    --text: light-dark(#17211d, #e5ebe8);
+    --muted: light-dark(#5b6963, #97a69f);
+    --accent: light-dark(#187a5b, #58c79e);
+    --on-accent: light-dark(#ffffff, #0c1f18);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; height: 100dvh; display: flex; flex-direction: column;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 "Segoe UI", Roboto, sans-serif;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
+    padding: 6px 12px; min-height: 38px; cursor: pointer; white-space: nowrap;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { width: 100%; max-width: 780px; margin: 0 auto; padding: 0 14px; }
+
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  h1 { font-size: 17px; margin: 0; white-space: nowrap; }
+  #status { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  #status.on { color: var(--accent); }
+  #search { flex: 1; min-width: 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  #tags { display: flex; gap: 6px; overflow-x: auto; }
+  #tags:not(:empty) { margin-top: 10px; }
+  #tags button { padding: 2px 10px; min-height: 30px; font-size: 14px; }
+  #tags button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+  #notify { border-bottom: 1px solid var(--line); padding: 8px 0; font-size: 14px; color: var(--muted); }
+  #notifyText { flex: 1; min-width: 0; }
+  #notify button { min-height: 32px; padding: 2px 10px; color: var(--text); }
+  #clip { border-bottom: 1px solid var(--line); padding: 8px 0; font-size: 14px; }
+  #clipText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  #clipPaste { width: 100%; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--bg); font-size: 16px; }
+  #clip button { min-height: 32px; padding: 2px 10px; }
+
+  main { flex: 1; overflow-y: auto; padding: 14px 0; }
+  .day { text-align: center; font-size: 13px; color: var(--muted); margin: 18px 0 10px; }
+  .note { background: var(--note); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 0 0 10px auto; width: fit-content; max-width: 88%; min-width: 210px; }
+  .note.pinned { border-color: var(--accent); }
+  .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .body a { color: var(--accent); }
+  .tag { color: var(--accent); font-weight: 600; cursor: pointer; }
+  .note img { display: block; max-width: 100%; max-height: 420px; border-radius: 8px; margin: 4px 0 8px; }
+  .meta { display: flex; align-items: center; gap: 2px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .meta span { margin-right: auto; padding-right: 12px; }
+  .meta button { border: 0; background: none; padding: 2px 7px; min-height: 30px; font-size: 13px; }
+  .meta button:hover { color: var(--accent); }
+  .note textarea { width: min(620px, 74vw); min-height: 110px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .empty { text-align: center; color: var(--muted); padding: 14vh 20px; }
+
+  footer { background: var(--panel); border-top: 1px solid var(--line); padding: 10px 0; }
+  footer .row { align-items: flex-end; }
+  #input { flex: 1; min-width: 0; resize: none; max-height: 38dvh; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+  #previews { display: flex; gap: 8px; overflow-x: auto; }
+  #previews:not(:empty) { margin-bottom: 10px; }
+  #previews button { padding: 0; overflow: hidden; position: relative; flex: none; }
+  #previews img { height: 70px; display: block; }
+  #previews button::after { content: "Remove"; position: absolute; inset: auto 0 0; background: #000b; color: #fff; font-size: 12px; }
+  #toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 10px; padding: 8px 14px; display: flex; gap: 12px; align-items: center; max-width: 92vw; }
+  #toast button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; padding: 0; min-height: 28px; }
+  @media (max-width: 560px) { header .row, #clip .row { flex-wrap: wrap; } #clipText { flex-basis: 100%; } #status { margin-left: auto; } #search { flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="row">
+    <h1>Self Chat</h1>
+    <input id="search" type="search" placeholder="Search notes" aria-label="Search notes">
+    <span id="status" role="status"></span>
+    <button id="find" hidden>Find phone</button>
+  </div>
+  <div id="tags"></div>
+</div></header>
+<section id="clip" aria-label="Shared clipboard"><div class="wrap row">
+  <span id="clipText"></span>
+  <button id="clipCopy" hidden>Copy</button>
+  <button id="clipSend" hidden>Send my copied text</button>
+  <button id="clipToggle"></button>
+</div>
+<div class="wrap" id="clipManual" hidden>
+  <input id="clipPaste" placeholder="Long-press here, then Paste" aria-label="Paste text to send to your laptop">
+</div></section>
+<section id="notify" aria-label="Phone notifications" hidden><div class="wrap row">
+  <span id="notifyText"></span>
+  <button id="notifyToggle"></button>
+</div></section>
+<main><div class="wrap" id="list"></div></main>
+<footer><div class="wrap">
+  <div id="previews"></div>
+  <div class="row">
+    <button id="attach">Image</button>
+    <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+    <textarea id="input" rows="1" placeholder="Write or paste" aria-label="New note"></textarea>
+    <button id="send" class="primary">Save</button>
+  </div>
+</div></footer>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const touch = matchMedia('(pointer: coarse)').matches;
+const PAGE_SIZE = 200;
+let state = { rev: -1, notes: [] };
+let images = []; // pictures waiting to be saved: { file, url }
+let activeTag = null;
+let editing = null;
+let shown = PAGE_SIZE;
+let saving = false;
+
+async function api(method, url, body) {
+  const raw = body instanceof Blob;
+  const res = await fetch(url, {
+    method,
+    headers: body ? { 'Content-Type': raw ? body.type : 'application/json' } : {},
+    body: raw ? body : body && JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+let toastTimer;
+function toast(message, label, action) {
+  $('toast').replaceChildren(message);
+  if (label) $('toast').append(el('button', { textContent: label, onclick: () => { $('toast').hidden = true; action(); } }));
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, label ? 7000 : 3000);
+}
+
+// Run something, and show the reason if it fails.
+async function attempt(action) {
+  try {
+    return await action();
+  } catch (err) {
+    toast(err instanceof TypeError ? 'Self Chat is not running on this device' : err.message);
+  }
+}
+
+// ---- Showing notes ----
+const TAG = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
+const tagsOf = (text) => [...text.matchAll(TAG)].map((m) => m[2].toLowerCase());
+
+// Builds text nodes and links by hand, so pasted HTML is never run.
+function richText(text) {
+  const box = el('div', { className: 'body' });
+  let end = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"]+|(?<=^|\s)#[\p{L}\p{N}_-]+/gu)) {
+    box.append(text.slice(end, m.index));
+    if (m[0][0] === '#') {
+      box.append(el('span', { className: 'tag', textContent: m[0], onclick: () => pickTag(m[0].slice(1).toLowerCase()) }));
+      end = m.index + m[0].length;
+    } else {
+      const url = m[0].replace(/[.,;:!?)\]]+$/, '');
+      box.append(el('a', { href: url, textContent: url, target: '_blank', rel: 'noopener noreferrer' }));
+      end = m.index + url.length;
+    }
+  }
+  box.append(text.slice(end));
+  return box;
+}
+
+function picture(name) {
+  const img = el('img', { src: `/images/${name}`, alt: 'Saved image', loading: 'lazy' });
+  // The note can arrive just before its picture does.
+  img.onerror = () => setTimeout(() => { img.src = `/images/${name}?retry=${Date.now()}`; }, 3000);
+  return el('a', { href: `/images/${name}`, target: '_blank' }, img);
+}
+
+function noteView(note) {
+  const box = el('article', { className: 'note' + (note.pinned ? ' pinned' : '') });
+  box.append(...note.images.map(picture));
+  if (editing === note.id) {
+    const area = el('textarea', { value: note.text });
+    const save = () => attempt(async () => {
+      if (!area.value.trim() && !note.images.length) throw new Error('Write something, or use Delete');
+      await api('PATCH', `/api/notes/${note.id}`, { text: area.value });
+      editing = null;
+      await refresh(true);
+    });
+    const cancel = () => { editing = null; render(); };
+    area.onkeydown = (e) => {
+      if (e.key === 'Escape') cancel();
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
+    };
+    box.append(area, el('div', { className: 'row' },
+      el('button', { textContent: 'Save', className: 'primary', onclick: save }),
+      el('button', { textContent: 'Cancel', onclick: cancel })));
+    setTimeout(() => area.focus());
+    return box;
+  }
+  if (note.text) box.append(richText(note.text));
+  const change = (body) => attempt(async () => {
+    await api('PATCH', `/api/notes/${note.id}`, body);
+    await refresh(true);
+  });
+  const time = new Date(note.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const meta = el('div', { className: 'meta' }, el('span', { textContent: (note.pinned ? 'Pinned, ' : '') + time }));
+  if (note.text) meta.append(el('button', { textContent: 'Copy', onclick: () => copy(note.text) }));
+  meta.append(
+    el('button', { textContent: note.pinned ? 'Unpin' : 'Pin', onclick: () => change({ pinned: !note.pinned }) }),
+    el('button', { textContent: 'Edit', onclick: () => { editing = note.id; render(); } }),
+    el('button', { textContent: 'Delete', onclick: async () => {
+      await change({ deleted: true });
+      toast('Note deleted', 'Undo', () => change({ deleted: false }));
+    } }));
+  box.append(meta);
+  return box;
+}
+
+function dayName(time) {
+  const day = new Date(time).toDateString();
+  if (day === new Date().toDateString()) return 'Today';
+  if (day === new Date(Date.now() - 864e5).toDateString()) return 'Yesterday';
+  return new Date(time).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function pickTag(tag) {
+  activeTag = activeTag === tag ? null : tag;
+  render(true);
+}
+
+function render(toBottom = false) {
+  const counts = new Map();
+  for (const n of state.notes) for (const t of new Set(tagsOf(n.text))) counts.set(t, (counts.get(t) || 0) + 1);
+  if (activeTag && !counts.has(activeTag)) activeTag = null;
+  $('tags').replaceChildren(...[...counts].sort((a, b) => b[1] - a[1]).map(([tag, count]) => {
+    const button = el('button', { textContent: `#${tag} ${count}`, onclick: () => pickTag(tag) });
+    button.setAttribute('aria-pressed', tag === activeTag);
+    return button;
+  }));
+
+  const words = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = state.notes
+    .filter((n) => words.every((w) => n.text.toLowerCase().includes(w)))
+    .filter((n) => !activeTag || tagsOf(n.text).includes(activeTag))
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const pinned = matches.filter((n) => n.pinned);
+  const rest = matches.filter((n) => !n.pinned);
+
+  const rows = [];
+  if (pinned.length) rows.push(el('div', { className: 'day', textContent: 'Pinned' }), ...pinned.map(noteView));
+  if (rest.length > shown) {
+    rows.push(el('div', { className: 'day' }, el('button', { textContent: 'Show older notes', onclick: () => { shown += PAGE_SIZE; render(); } })));
+  }
+  let day = null;
+  for (const note of rest.slice(-shown)) {
+    if (dayName(note.createdAt) !== day) rows.push(el('div', { className: 'day', textContent: day = dayName(note.createdAt) }));
+    rows.push(noteView(note));
+  }
+  if (!matches.length) {
+    rows.push(el('p', { className: 'empty', textContent: state.notes.length
+      ? 'No notes match that.'
+      : 'Nothing here yet. Write an idea below, or paste a screenshot.' }));
+  }
+  const main = document.querySelector('main');
+  const top = main.scrollTop;
+  $('list').replaceChildren(...rows);
+  main.scrollTop = toBottom ? main.scrollHeight : top;
+}
+
+function renderBar() {
+  const laptop = state.role === 'laptop';
+  const other = laptop ? 'phone' : 'laptop';
+  $('status').textContent = state.connected ? `Synced with ${other}` : `${laptop ? 'Phone' : 'Laptop'} not connected`;
+  $('status').className = state.connected ? 'on' : '';
+  $('find').hidden = !laptop || state.connected;
+  const clip = state.clip;
+  $('clipText').textContent = !state.clipOn ? 'Clipboard sharing is off'
+    : clip ? `${clip.from !== state.role ? `From ${other}` : state.clipWaiting ? `Waiting for ${other}` : `On your ${other}`}: ${clip.text.slice(0, 200)}`
+    : `Text you copy is shared with your ${other}`;
+  $('clipCopy').hidden = !state.clipOn || !clip || clip.from === state.role;
+  $('clipSend').hidden = laptop || !state.clipOn;
+  $('clipToggle').textContent = state.clipOn ? 'Turn off' : 'Turn on';
+}
+
+function renderNotify() {
+  $('notify').hidden = state.role !== 'laptop' || state.notifyOn === undefined;
+  $('notifyText').textContent = !state.notifyOn ? 'Phone notifications are off'
+    : state.notifyProblem === 'not-installed' ? 'Phone notifications need termux-api. In Termux, run: pkg install termux-api'
+    : state.notifyProblem ? 'On your phone, allow notification access for Termux:API'
+    : 'Phone notifications pop up on this laptop';
+  $('notifyToggle').textContent = state.notifyOn ? 'Turn off' : 'Turn on';
+}
+
+async function refresh(force = false) {
+  const next = await api('GET', `/api/state?rev=${state.rev}`);
+  const first = state.rev === -1;
+  const newNotes = next.notes;
+  const main = document.querySelector('main');
+  const atBottom = main.scrollHeight - main.scrollTop - main.clientHeight < 80;
+  state = { ...next, notes: newNotes || state.notes };
+  renderBar();
+  renderNotify();
+  // Don't redraw under someone who is halfway through editing a note.
+  if (force || (newNotes && !editing)) render(first || atBottom);
+  else if (newNotes) state.rev = -2;
+}
+
+async function poll() {
+  try {
+    if (!document.hidden) await refresh();
+  } catch {
+    $('status').textContent = 'Self Chat is not running';
+    $('status').className = '';
+  }
+  setTimeout(poll, 1500);
+}
+
+// ---- Writing notes ----
+function drawPreviews() {
+  $('previews').replaceChildren(...images.map((image) => {
+    const button = el('button', { onclick: () => {
+      URL.revokeObjectURL(image.url);
+      images = images.filter((i) => i !== image);
+      drawPreviews();
+    } }, el('img', { src: image.url, alt: 'Image to save' }));
+    button.setAttribute('aria-label', 'Remove image');
+    return button;
+  }));
+}
+
+function addImages(files) {
+  const good = [...files].filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+  if (files.length && !good.length) toast('Only PNG, JPG, WebP and GIF images work');
+  images.push(...good.map((file) => ({ file, url: URL.createObjectURL(file) })));
+  drawPreviews();
+}
+
+function fitInput() {
+  $('input').style.height = 'auto';
+  $('input').style.height = $('input').scrollHeight + 2 + 'px';
+}
+
+async function saveNote() {
+  const text = $('input').value;
+  if (saving || (!text.trim() && !images.length)) return;
+  saving = true;
+  $('send').disabled = true;
+  // The box is cleared only after the note is safely stored.
+  await attempt(async () => {
+    const names = [];
+    for (const image of images) names.push((await api('POST', '/api/images', image.file)).name);
+    await api('POST', '/api/notes', { text, images: names });
+    images.forEach((i) => URL.revokeObjectURL(i.url));
+    images = [];
+    $('input').value = '';
+    localStorage.removeItem('draft');
+    $('search').value = '';
+    activeTag = null;
+    drawPreviews();
+    fitInput();
+    await refresh();
+    render(true);
+  });
+  saving = false;
+  $('send').disabled = false;
+  $('input').focus();
+}
+
+$('send').onclick = saveNote;
+$('attach').onclick = () => $('file').click();
+$('file').onchange = () => { addImages([...$('file').files]); $('file').value = ''; };
+$('input').oninput = () => { localStorage.setItem('draft', $('input').value); fitInput(); };
+$('input').onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); saveNote(); }
+};
+document.addEventListener('paste', (e) => {
+  const files = [...e.clipboardData.files];
+  if (files.length) { e.preventDefault(); addImages(files); }
+});
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => {
+  if (e.dataTransfer.files.length) { e.preventDefault(); addImages(e.dataTransfer.files); }
+});
+$('search').oninput = () => render(true);
+
+// ---- Shared clipboard ----
+const copy = (text) => attempt(async () => {
+  await navigator.clipboard.writeText(text);
+  toast('Copied');
+});
+$('clipCopy').onclick = () => copy(state.clip.text);
+$('clipToggle').onclick = () => attempt(async () => {
+  await api('POST', '/api/settings', { clipOn: !state.clipOn });
+  await refresh();
+});
+
+$('notifyToggle').onclick = () => attempt(async () => {
+  await api('POST', '/api/settings', { notifyOn: !state.notifyOn });
+  await refresh();
+});
+
+async function sendText(text, again) {
+  await attempt(async () => {
+    const { sent } = await api('POST', '/api/clip', { text, again });
+    sessionStorage.setItem('sentClip', text);
+    if (again && !sent) toast('That text is too long to share');
+    $('clipPaste').value = '';
+    await refresh();
+  });
+}
+
+$('clipSend').onclick = async () => {
+  if ($('clipPaste').value) return sendText($('clipPaste').value, true);
+  let text;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    // The browser said no, but pasting by hand always works.
+    $('clipManual').hidden = false;
+    $('clipPaste').focus();
+    return;
+  }
+  if (text) sendText(text, true);
+  else toast('There is no copied text on this phone');
+};
+$('clipPaste').onpaste = (e) => {
+  const text = e.clipboardData.getData('text/plain');
+  if (!text) return;
+  e.preventDefault();
+  e.stopPropagation();
+  sendText(text, true);
+};
+
+// On the phone, coming back to this page shares whatever was copied last,
+// once clipboard access is allowed. Browsers only allow reading while the page
+// has focus, which can arrive a moment after the page becomes visible.
+async function shareOnReturn() {
+  if (state.role !== 'phone' || !state.clipOn) return;
+  for (let i = 0; i < 10 && !document.hasFocus(); i++) await new Promise((r) => setTimeout(r, 200));
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch {} // not allowed yet
+  if (text && text !== sessionStorage.getItem('sentClip')) sendText(text, false);
+}
+addEventListener('focus', shareOnReturn);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) shareOnReturn(); });
+
+$('find').onclick = () => attempt(async () => {
+  $('find').disabled = true;
+  $('find').textContent = 'Searching';
+  try {
+    const { found } = await api('POST', '/api/find');
+    toast(found ? 'Found your phone' : 'No phone found. Is Self Chat running on it?');
+  } finally {
+    $('find').disabled = false;
+    $('find').textContent = 'Find phone';
+  }
+});
+
+$('input').value = localStorage.getItem('draft') || '';
+fitInput();
+poll();
+if (!touch) $('input').focus();
+</script>
+</body>
+</html>
